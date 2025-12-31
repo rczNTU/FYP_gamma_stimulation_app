@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Pattern Selector</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="menu">
+    <h1>Select Pattern</h1>
+
+    <button 
+      data-page="patterns/checkerboard_control/checker.html"
+      data-info="Full-contrast flickering checkerboard. Standard control pattern."
+    >
+      Pattern 1
+    </button>
+
+    <button 
+      data-page="patterns/checkerboard_AM/checker.html"
+      data-info="Amplitude Modulated checkerboard flicker using WebGL shaders."
+    >
+      Pattern 2
+    </button>
+
+    <button 
+      data-page="patterns/checkerboard_PE/checker.html"
+      data-info="Andersen Muller style temporal modulation. High-frequency phase shifting with reduced perceptibility."
+    >
+      Pattern 3
+    </button>
+    <button
+      data-page="patterns/ISF/checker.html"
+      data-info="hmmm">
+      Pattern 4
+    </button>
+  </div>
+
+  <script type="module" src="menu.js"></script>
+</body>
+</html>
