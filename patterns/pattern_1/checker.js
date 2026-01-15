@@ -119,6 +119,8 @@ void main() {
 
   let useNative120 = false; // *** CHANGED
 
+  let framesPerCycleInt = 3;
+
   function draw(nowMs) {
     resize();
     const nowSec = nowMs / 1000;
@@ -134,12 +136,12 @@ void main() {
 
     let mix;
     if (useNative120) {
-      // *** CHANGED: exact 3-frame 40 Hz square wave
-      mix = (frameCount % 3) < 2 ? 1.0 : 0.0;
+      const phase = frameCount % framesPerCycleInt;
+      mix = phase < framesPerCycleInt / 2 ? 1.0 : 0.0;
     } else {
-      // fallback: original sine (or square if you want)
       mix = (Math.sin(2 * Math.PI * TARGET_HZ * nowSec) + 1) / 2;
     }
+
 
     const checkerScaleFbPx = checkerScaleCssPx * dpr;
     gl.uniform1f(uCheckerScale, checkerScaleFbPx);
@@ -174,9 +176,15 @@ void main() {
   }
 
   detectRefreshRate().then((hz) => {
-    console.log("Detected refresh:", hz.toFixed(2));
-    useNative120 = Math.abs(hz - 120) < 2;
-    console.log("useNative120 =", useNative120);
-    requestAnimationFrame(draw);
-  });
+  const framesPerCycle = hz / TARGET_HZ;
+  const rounded = Math.round(framesPerCycle);
+  useNative120 = Math.abs(framesPerCycle - rounded) < 0.05;
+
+  if (useNative120) {
+    framesPerCycleInt = rounded;
+  }
+
+  requestAnimationFrame(draw);
+});
+
 })();
