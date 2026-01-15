@@ -179,6 +179,8 @@ void main() {
   const framesPerCycle = hz / TARGET_HZ;
   const rounded = Math.round(framesPerCycle);
   useNative120 = Math.abs(framesPerCycle - rounded) < 0.05;
+  console.log(`Detected refresh rate: ${hz.toFixed(2)} Hz`);
+  console.log(`Using native 120Hz mode: ${useNative120} (framesPerCycle: ${framesPerCycle.toFixed(2)})`);
 
   if (useNative120) {
     framesPerCycleInt = rounded;
