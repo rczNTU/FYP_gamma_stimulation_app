@@ -34,7 +34,7 @@
       const hz = 1000 / avg;
 
       console.log("Avg frame time:", avg.toFixed(3), "ms");
-      console.log("Estimated refresh rate:", hz.toFixed(2), "Hz");
+      console.log("****Estimated refresh rate:", hz.toFixed(2), "Hz");
 
       window.__refreshHz = hz; // expose for later logic
     }
