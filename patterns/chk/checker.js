@@ -1,6 +1,6 @@
 (() => {
   const canvas = document.getElementById("canvas");
-  const gl = canvas.getContext("webgl", { antialias: false, alpha: false });//asks browser for  WebGL rendering context
+  const gl = canvas.getContext("webgl", { antialias: false, alpha: false });
   if (!gl) return alert("WebGL not supported");
 
   function resize() {
@@ -12,10 +12,45 @@
   addEventListener("resize", resize);
   resize();
 
+  // ==============================
+  // Refresh rate detection (inserted)
+  // ==============================
+
+  let last = performance.now();
+  let frames = 0;
+  let deltas = [];
+
+  function measureRefresh(now) {
+    const dt = now - last;
+    last = now;
+
+    if (frames > 0) deltas.push(dt);
+    frames++;
+
+    if (frames < 120) {
+      requestAnimationFrame(measureRefresh);
+    } else {
+      const avg = deltas.reduce((a, b) => a + b, 0) / deltas.length;
+      const hz = 1000 / avg;
+
+      console.log("Avg frame time:", avg.toFixed(3), "ms");
+      console.log("Estimated refresh rate:", hz.toFixed(2), "Hz");
+
+      window.__refreshHz = hz; // expose for later logic
+    }
+  }
+
+  requestAnimationFrame(measureRefresh);
+
+  // ==============================
+  // Shaders
+  // ==============================
+
   const vertSrc = `
 attribute vec2 a_pos;
 void main(){ gl_Position = vec4(a_pos,0.0,1.0); }
 `;
+
   const fragSrc = `
 precision mediump float;
 void main(){ gl_FragColor = vec4(0.6,0.6,0.6,1.0); }
@@ -37,7 +72,7 @@ void main(){ gl_FragColor = vec4(0.6,0.6,0.6,1.0); }
   gl.linkProgram(prog);
   gl.useProgram(prog);
 
-  //WebGL only draws triangles, lines, or points,need to two triangles for rectangle
+  // Fullscreen quad
   const quad = new Float32Array([
     -1, -1,  1, -1, -1,  1,
     -1,  1,  1, -1,  1,  1,
