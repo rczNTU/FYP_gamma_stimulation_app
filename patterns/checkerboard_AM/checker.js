@@ -1,40 +1,79 @@
-const ui = document.getElementById("ui");
+// checker_webgl_clean.js
+// Cleaned + verified structure:
+// - single timing source (rAF nowMs)
+// - waits for refresh detection before starting (auto-mode)
+// - devicePixelRatio-safe sizing + checker scale in CSS px
+// - optional debug logs (off by default)
 
-const HOTSPOT_SIZE = 40; // px in top-left corner
+(() => {
+  // ==============================
+  // Helpers
+  // ==============================
+  const $ = (id) => document.getElementById(id);
 
-window.addEventListener("click", (e) => {
-  if (e.clientX < HOTSPOT_SIZE && e.clientY < HOTSPOT_SIZE) {
-    ui.classList.toggle("hidden");
+  // ==============================
+  // UI toggle hotspot
+  // ==============================
+  const ui = $("ui");
+  const HOTSPOT_SIZE = 40; // px in top-left corner
+
+  window.addEventListener("click", (e) => {
+    if (e.clientX < HOTSPOT_SIZE && e.clientY < HOTSPOT_SIZE) {
+      ui?.classList.toggle("hidden");
+    }
+  });
+
+  $("back")?.addEventListener("click", () => {
+    window.location.href = "../../index.html";
+  });
+
+  // ==============================
+  // WebGL setup
+  // ==============================
+  const canvas = $("canvas");
+  const gl = canvas?.getContext("webgl", { antialias: false, alpha: false });
+  if (!gl) {
+    alert("WebGL not supported");
+    return;
   }
-});
 
-const canvas = document.getElementById("canvas");
-const gl = canvas.getContext("webgl");
-if (!gl) alert("WebGL not supported");
+  // Keep DPR updated for sizing + scale conversion
+  let dpr = Math.max(1, window.devicePixelRatio || 1);
 
-function resize() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-  gl.viewport(0, 0, canvas.width, canvas.height);
-}
-window.addEventListener("resize", resize);
-resize();
+  function resize() {
+    dpr = Math.max(1, window.devicePixelRatio || 1);
+    const w = Math.floor(window.innerWidth * dpr);
+    const h = Math.floor(window.innerHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+  }
+  window.addEventListener("resize", resize);
+  resize();
 
-// ===== Shaders =====
-
-const vertSrc = `
+  // ==============================
+  // Shaders
+  // ==============================
+  const vertSrc = `
 attribute vec2 a_pos;
 void main() {
   gl_Position = vec4(a_pos, 0.0, 1.0);
 }
 `;
 
-const fragSrc = `
+  // NOTE:
+  // u_mix is the fraction of time in this frame interval that the *ideal* square wave is in state A.
+  // Gamma-correct mixing is applied to approximate time-averaged luminance.
+  const fragSrc = `
 precision mediump float;
 
-uniform float u_v;
-uniform float u_checkerScale;
+uniform float u_checkerScale; // framebuffer pixels
 uniform float u_contrast;
+
+uniform float u_mix;          // [0,1], 1 => pure A, 0 => pure B
+uniform float u_gamma;        // 2.2 typical; 1.0 disables gamma correction
 
 void main() {
   vec2 p = gl_FragCoord.xy;
@@ -42,164 +81,297 @@ void main() {
   float ix = floor(p.x / u_checkerScale);
   float iy = floor(p.y / u_checkerScale);
 
-  float sign = mod(ix + iy, 2.0) == 0.0 ? 1.0 : -1.0;
+  float sgn = (mod(ix + iy, 2.0) == 0.0) ? 1.0 : -1.0;
 
-  float lum = 0.5 + sign * u_v * u_contrast;
+  float lumA = 0.5 + sgn *  1.0 * u_contrast; // polarity A
+  float lumB = 0.5 + sgn * -1.0 * u_contrast; // polarity B (inverted)
+
+  lumA = clamp(lumA, 0.0, 1.0);
+  lumB = clamp(lumB, 0.0, 1.0);
+
+  float g = max(u_gamma, 0.0001);
+  float linA = pow(lumA, g);
+  float linB = pow(lumB, g);
+
+  float lin = mix(linB, linA, clamp(u_mix, 0.0, 1.0));
+  float lum = pow(lin, 1.0 / g);
+
   gl_FragColor = vec4(vec3(lum), 1.0);
 }
 `;
 
-function makeShader(type, src) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    throw gl.getShaderInfoLog(s);
+  function makeShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      const err = gl.getShaderInfoLog(s);
+      gl.deleteShader(s);
+      throw new Error(err || "Shader compile failed");
+    }
+    return s;
   }
-  return s;
-}
 
-const vs = makeShader(gl.VERTEX_SHADER, vertSrc);
-const fs = makeShader(gl.FRAGMENT_SHADER, fragSrc);
+  const program = gl.createProgram();
+  gl.attachShader(program, makeShader(gl.VERTEX_SHADER, vertSrc));
+  gl.attachShader(program, makeShader(gl.FRAGMENT_SHADER, fragSrc));
+  gl.linkProgram(program);
 
-const program = gl.createProgram();
-gl.attachShader(program, vs);
-gl.attachShader(program, fs);
-gl.linkProgram(program);
-gl.useProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const err = gl.getProgramInfoLog(program);
+    throw new Error(err || "Program link failed");
+  }
+  gl.useProgram(program);
 
-// ===== Fullscreen quad =====
+  // ==============================
+  // Fullscreen quad
+  // ==============================
+  const quad = new Float32Array([
+    -1, -1,  1, -1, -1,  1,
+    -1,  1,  1, -1,  1,  1,
+  ]);
 
-const quad = new Float32Array([
-  -1, -1,
-   1, -1,
-  -1,  1,
-  -1,  1,
-   1, -1,
-   1,  1,
-]);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
 
-const buf = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+  const posLoc = gl.getAttribLocation(program, "a_pos");
+  gl.enableVertexAttribArray(posLoc);
+  gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
 
-const posLoc = gl.getAttribLocation(program, "a_pos");
-gl.enableVertexAttribArray(posLoc);
-gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+  // ==============================
+  // Uniform locations
+  // ==============================
+  const uCheckerScale = gl.getUniformLocation(program, "u_checkerScale");
+  const uContrast = gl.getUniformLocation(program, "u_contrast");
+  const uMix = gl.getUniformLocation(program, "u_mix");
+  const uGamma = gl.getUniformLocation(program, "u_gamma");
 
-// ===== Uniforms =====
+  // ==============================
+  // UI values
+  // ==============================
+  const scaleInput = $("scale");
+  const scaleVal = $("val");
 
-const vLoc = gl.getUniformLocation(program, "u_v");
-const checkerScaleLoc = gl.getUniformLocation(program, "u_checkerScale");
-const contrastLoc = gl.getUniformLocation(program, "u_contrast");
+  let checkerScaleCssPx = Number(scaleInput?.value ?? 8);
+  if (scaleVal) scaleVal.textContent = checkerScaleCssPx.toFixed(1);
 
-// ===== UI =====
+  scaleInput?.addEventListener("input", () => {
+    checkerScaleCssPx = Number(scaleInput.value);
+    if (scaleVal) scaleVal.textContent = checkerScaleCssPx.toFixed(1);
+  });
 
-const scaleInput = document.getElementById("scale");
-const scaleVal = document.getElementById("val");
+  // ==============================
+  // Settings
+  // ==============================
+  const TARGET_HZ = 40;
+  const CONTRAST = 0.08;
+  const GAMMA = 2.2;
 
-let CHECKER_SCALE = Number(scaleInput.value);
+  // Mode:
+  // - "auto": square-wave interpolation if detected ~60 Hz, else sine fallback
+  // - "forceSquare": always square interpolation
+  // - "forceSine": always sine
+  const MODE = "auto";
 
-scaleInput.addEventListener("input", () => {
-  CHECKER_SCALE = Number(scaleInput.value);
-  scaleVal.textContent = CHECKER_SCALE.toFixed(1);
-});
-document.getElementById("back").addEventListener("click", () => {
-  window.location.href = "../../index.html";
-});
+  // Debug toggles
+  const DEBUG_REFRESH = true;
+  const DEBUG_FRAME_EVERY_N = 60;  // e.g. 60 to log dt every 1s; 0 disables
+  const DEBUG_MIX_EST = false;    // estimates crossing rate of (mix-0.5); not "true light freq"
 
-// ===== Timing =====
+  // ==============================
+  // Refresh detection (once)
+  // ==============================
+  function detectRefreshRate(samples = 120) {
+    return new Promise((resolve) => {
+      let last = performance.now();
+      const deltas = [];
 
-const TARGET_HZ = 40;
-let lastTime = performance.now();
-let frame = 0;
-let phaseAngle = 0;
-let is60Hz = false;
+      function step(now) {
+        deltas.push(now - last);
+        last = now;
 
-// ---- Instrumentation ----
-let lastFrameStart = performance.now();
-let lastPhaseSign = Math.sign(Math.sin(phaseAngle));
-let zeroCrossings = 0;
-let freqWindowStart = performance.now();
+        if (deltas.length < samples) {
+          requestAnimationFrame(step);
+          return;
+        }
 
-// Detect refresh rate once
-function detectRefreshRate(samples = 60) {
-  return new Promise(resolve => {
-    let last = performance.now();
-    let deltas = [];
+        // robust-ish average: drop top/bottom 10% to reduce spikes
+        const sorted = deltas.slice().sort((a, b) => a - b);
+        const cut = Math.floor(sorted.length * 0.1);
+        const trimmed = sorted.slice(cut, sorted.length - cut);
 
-    function step(now) {
-      deltas.push(now - last);
-      last = now;
-
-      if (deltas.length < samples) {
-        requestAnimationFrame(step);
-      } else {
-        const avg = deltas.reduce((a, b) => a + b, 0) / deltas.length;
+        const avg = trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
         const hz = 1000 / avg;
         resolve(hz);
       }
+
+      requestAnimationFrame(step);
+    });
+  }
+
+  // ==============================
+  // Interpolation core
+  // ==============================
+  // Returns fraction of [t0,t1] where a 50% duty square wave is in State A.
+  // t0,t1 in seconds, hz in Hz.
+  function onFractionSquareWave(t0, t1, hz) {
+    const L = t1 - t0;
+    if (L <= 0) return 0.5;
+
+    const P = 1 / hz;
+    const half = P / 2;
+
+    // phase in [0,P)
+    let phase = ((t0 % P) + P) % P;
+    let remaining = L;
+    let on = 0;
+
+    while (remaining > 0) {
+      const inA = phase < half;
+      const nextBoundary = inA ? half : P;
+      const seg = Math.min(remaining, nextBoundary - phase);
+
+      if (inA) on += seg;
+
+      remaining -= seg;
+      phase += seg;
+      if (phase >= P) phase -= P;
     }
 
-    requestAnimationFrame(step);
-  });
-}
-
-detectRefreshRate().then(hz => {
-  console.log("Estimated refresh:", hz.toFixed(1), "Hz");
-  is60Hz = Math.abs(hz - 60) <= 2;
-});
-
-// ===== Temporal modulation =====
-
-function temporalValue(dt) {
-  if (TARGET_HZ === 40 && is60Hz) {
-    const seq = [0.5, 0.0, -0.5];
-    return seq[frame % 3];
-  } else {
-    phaseAngle += 2 * Math.PI * TARGET_HZ * dt;
-    return Math.sin(phaseAngle);
+    return on / L; // [0,1]
   }
+
+  // Sine fallback / debugging (not Andersen square interpolation)
+  function sineMix(t, hz) {
+    return (Math.sin(2 * Math.PI * hz * t) + 1) / 2;
+  }
+
+  // ==============================
+  // Render loop
+  // ==============================
+  let useSquare = false;
+
+  // timing uses rAF nowMs only
+  let lastNowSec = 0;
+  let firstFrame = true;
+
+  // optional debug: dt + mix crossing estimate
+  let frameCount = 0;
+  let lastDebugMs = 0;
+
+  let lastSign = 0;
+  let zeroCrossings = 0;
+  let mixWindowStartMs = 0;
+
+  function draw(nowMs) {
+    if (frameCount < 10) {
+  console.log(`frame ${frameCount} nowMs=${nowMs.toFixed(2)}`);
+}
+    resize(); // keep viewport + DPR correct if user drags window
+
+    const nowSec = nowMs / 1000;
+
+    if (firstFrame) {
+      firstFrame = false;
+      lastNowSec = nowSec;
+      lastDebugMs = nowMs;
+      mixWindowStartMs = nowMs;
+      requestAnimationFrame(draw);
+      return;
+    }
+
+    const t0 = lastNowSec;
+    const t1 = nowSec;
+    lastNowSec = nowSec;
+
+    // pick mix
+    let mix = 0.5;
+    if (useSquare) {
+      mix = onFractionSquareWave(t0, t1, TARGET_HZ);
+    } else {
+      mix = sineMix(nowSec, TARGET_HZ);
+    }
+    if (frameCount < 60) {
+  console.log(`frame ${frameCount} t0=${t0.toFixed(4)} t1=${t1.toFixed(4)} mix=${mix.toFixed(4)}`);
 }
 
-// ===== Render loop =====
 
-function loop(now) {
-  const frameStart = performance.now();
-  const frameDelay = frameStart - lastFrameStart;
-  lastFrameStart = frameStart;
+    // uniforms
+    const checkerScaleFbPx = checkerScaleCssPx * dpr;
 
-  const dt = (now - lastTime) / 1000;
-  lastTime = now;
+    gl.uniform1f(uCheckerScale, checkerScaleFbPx);
+    gl.uniform1f(uContrast, CONTRAST);
+    gl.uniform1f(uMix, mix);
+    gl.uniform1f(uGamma, GAMMA);
 
-  const v = temporalValue(dt);
-  frame++;
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-  // --- Estimate frequency from zero-crossings ---
-  const sign = Math.sign(v);
-  if (sign !== lastPhaseSign && sign !== 0) {
+    // debug logs (optional)
+    frameCount++;
+
+    if (DEBUG_FRAME_EVERY_N > 0 && frameCount % DEBUG_FRAME_EVERY_N === 0) {
+      const dt = nowMs - lastDebugMs;
+      lastDebugMs = nowMs;
+      console.log(
+        `[frame ${frameCount}] dt over ${DEBUG_FRAME_EVERY_N} frames: ${dt.toFixed(2)} ms`
+      );
+    }
+
+    if (DEBUG_MIX_EST) {
+  const centered = mix - 0.5;
+  const s = Math.sign(centered);
+
+  if (s !== 0 && s !== lastSign) {
     zeroCrossings++;
-    lastPhaseSign = sign;
+    lastSign = s;
   }
 
-  const tNow = performance.now();
-  if (tNow - freqWindowStart > 2000) {
-    const seconds = (tNow - freqWindowStart) / 1000;
+  if (nowMs - mixWindowStartMs > 2000) {
+    const seconds = (nowMs - mixWindowStartMs) / 1000;
     const estFreq = (zeroCrossings / 2) / seconds;
-    console.log(`Estimated output frequency: ${estFreq.toFixed(2)} Hz`);
+    console.log(
+      `mix freq ≈ ${estFreq.toFixed(2)} Hz | zeroCross=${zeroCrossings} | square=${useSquare}`
+    );
     zeroCrossings = 0;
-    freqWindowStart = tNow;
+    mixWindowStartMs = nowMs;
   }
-
-  gl.uniform1f(vLoc, v);
-  gl.uniform1f(checkerScaleLoc, CHECKER_SCALE);
-  gl.uniform1f(contrastLoc, 0.08);
-  gl.drawArrays(gl.TRIANGLES, 0, 6);
-
-  const frameEnd = performance.now();
-  const computeTime = frameEnd - frameStart;
-
-  requestAnimationFrame(loop);
 }
 
-requestAnimationFrame(loop);
+
+    requestAnimationFrame(draw);
+  }
+
+  // ==============================
+  // Start: detect refresh then run
+  // ==============================
+  detectRefreshRate(120)
+    .then((hz) => {
+      const is60ish = Math.abs(hz - 60) <= 2;
+
+      if (MODE === "forceSquare") useSquare = true;
+      else if (MODE === "forceSine") useSquare = false;
+      else useSquare = is60ish; // auto
+      console.log("==== STARTUP ====");
+      console.log("Refresh estimate:", hz.toFixed(2));
+      console.log("is60ish:", is60ish);
+      console.log("MODE:", MODE);
+      console.log("useSquare:", useSquare);
+      console.log("TARGET_HZ:", TARGET_HZ);
+      console.log("=================");
+
+      console.log("Starting draw loop...");
+
+      if (DEBUG_REFRESH) {
+        console.log(`Estimated refresh: ${hz.toFixed(2)} Hz`);
+        console.log(`Mode=${MODE} | useSquare=${useSquare} | is60ish=${is60ish}`);
+      }
+
+      requestAnimationFrame(draw);
+    })
+    .catch((err) => {
+      console.warn("Refresh detection failed, defaulting to sine mode:", err);
+      useSquare = (MODE === "forceSquare");
+      requestAnimationFrame(draw);
+    });
+})();

@@ -1,4 +1,5 @@
 modulate the amplitude (contrast) over time using Checkerboard
+luminance is modulated over time
 
 const ui = document.getElementById("ui");
 

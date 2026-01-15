@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Flicker Demo</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #fff;
+      font-family: sans-serif;
+    }
+    #ui {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.7);
+      padding: 12px 18px;
+      border-radius: 8px;
+    }
+    canvas {
+      display: block;
+    }
+
+    /* Fixation cross */
+    #cross {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 24px;
+      height: 24px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 10;
+    }
+    #cross::before,
+    #cross::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      background: white;
+      transform: translate(-50%, -50%);
+      border-radius: 1px;
+    }
+    #cross::before { width: 24px; height: 2px; }
+    #cross::after  { width: 2px;  height: 24px; }
+
+    /* Target state: size change */
+    #cross.target::before { width: 14px; height: 2px; }
+    #cross.target::after  { width: 2px;  height: 14px; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <!-- Fixation cross -->
+  <div id="cross"></div>
+
+  <div id="ui">
+    <label>
+      Frequency: <span id="freqVal">5</span> Hz
+      <br>
+      <input id="freq" type="range" min="1" max="40" step="1" value="5">
+    </label>
+    <input type="range" id="scale" min="1" max="40" value="1" step="1">
+    <span id="val">1</span><br>
+    <button id="back">← Back</button>
+  </div>
+
+  <!-- Your existing stimulus -->
+  <script src="checker.js"></script>
+
+  <!-- Fixation detection task -->
+  <script src="fixation_task.js"></script>
+</body>
+</html>
