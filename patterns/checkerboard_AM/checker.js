@@ -172,7 +172,9 @@ void main() {
   // - "auto": square-wave interpolation if detected ~60 Hz, else sine fallback
   // - "forceSquare": always square interpolation
   // - "forceSine": always sine
-  const MODE = "auto";
+ const MODE = "forceSquare";
+
+
 
   // Debug toggles
   const DEBUG_REFRESH = true;
@@ -352,15 +354,14 @@ void main() {
       if (MODE === "forceSquare") useSquare = true;
       else if (MODE === "forceSine") useSquare = false;
       else useSquare = is60ish; // auto
-      console.log("==== STARTUP ====");
-      console.log("Refresh estimate:", hz.toFixed(2));
-      console.log("is60ish:", is60ish);
+      console.log("==== WAVE SANITY CHECK ====");
+      console.log("Refresh rate:", hz.toFixed(2), "Hz");
+      console.log("Target freq:", TARGET_HZ, "Hz");
+      console.log("Frames per cycle:", framesPerCycle.toFixed(3));
+      console.log("Divisible:", divisible);
       console.log("MODE:", MODE);
-      console.log("useSquare:", useSquare);
-      console.log("TARGET_HZ:", TARGET_HZ);
-      console.log("=================");
-
-      console.log("Starting draw loop...");
+      console.log("useSquare (interpolation):", useSquare);
+      console.log("===========================");
 
       if (DEBUG_REFRESH) {
         console.log(`Estimated refresh: ${hz.toFixed(2)} Hz`);
