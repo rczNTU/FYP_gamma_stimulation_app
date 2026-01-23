@@ -325,7 +325,6 @@ prevFrameMs = nowMs;
       `Frame dt=${frameDt.toFixed(2)} ms | CPU draw=${(cpuEnd - cpuStart).toFixed(3)} ms`
         );
     }
-    prevFrameMs = nowMs;
     perfFrameCount++;
 
     if (DEBUG_FRAME_EVERY_N > 0 && frameCount % DEBUG_FRAME_EVERY_N === 0) {
