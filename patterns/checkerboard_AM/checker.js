@@ -261,12 +261,20 @@ void main() {
   // optional debug: dt + mix crossing estimate
   let frameCount = 0;
   let lastDebugMs = 0;
+  let perfFrameCount = 0;
 
   let lastSign = 0;
   let zeroCrossings = 0;
   let mixWindowStartMs = 0;
+  let prevFrameMs = null;
+
 
   function draw(nowMs) {
+  if (prevFrameMs !== null) {
+    const frameInterval = nowMs - prevFrameMs;
+    console.log(`Frame interval: ${frameInterval.toFixed(2)} ms`);
+  }
+prevFrameMs = nowMs;
     if (frameCount < 10) {
   console.log(`frame ${frameCount} nowMs=${nowMs.toFixed(2)}`);
 }
@@ -307,10 +315,18 @@ void main() {
     gl.uniform1f(uMix, mix);
     gl.uniform1f(uGamma, GAMMA);
 
+    const cpuStart = performance.now();
     gl.drawArrays(gl.TRIANGLES, 0, 6);
+    const cpuEnd = performance.now();
 
-    // debug logs (optional)
-    frameCount++;
+    if (prevFrameMs !== null && perfFrameCount % 60 === 0) {
+    const frameDt = nowMs - prevFrameMs;
+    console.log(
+      `Frame dt=${frameDt.toFixed(2)} ms | CPU draw=${(cpuEnd - cpuStart).toFixed(3)} ms`
+        );
+    }
+    prevFrameMs = nowMs;
+    perfFrameCount++;
 
     if (DEBUG_FRAME_EVERY_N > 0 && frameCount % DEBUG_FRAME_EVERY_N === 0) {
       const dt = nowMs - lastDebugMs;
@@ -343,10 +359,6 @@ void main() {
 
     requestAnimationFrame(draw);
   }
-
-  // ==============================
-  // Start: detect refresh then run
-  // ==============================
   detectRefreshRate(120)
     .then((hz) => {
       const is60ish = Math.abs(hz - 60) <= 2;
