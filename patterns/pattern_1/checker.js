@@ -117,7 +117,7 @@ void main() {
   let lastNowSec = 0;
   let firstFrame = true;
 
-  let useNative120 = false; // *** CHANGED
+  let useNative120 = false; 
 
   let framesPerCycleInt = 3;
 

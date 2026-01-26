@@ -12,9 +12,9 @@
   addEventListener("resize", resize);
   resize();
 
-  // ==============================
+
   // Refresh rate detection (inserted)
-  // ==============================
+
 
   let last = performance.now();
   let frames = 0;
@@ -42,9 +42,7 @@
 
   requestAnimationFrame(measureRefresh);
 
-  // ==============================
   // Shaders
-  // ==============================
 
   const vertSrc = `
 attribute vec2 a_pos;

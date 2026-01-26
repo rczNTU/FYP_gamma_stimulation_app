@@ -29,7 +29,7 @@ document.getElementById("back").addEventListener("click", () => {
 // ==============================
 
 const WARMUP_CYCLES = 10;
-const TARGET_CYCLES = 4;
+const TARGET_CYCLES = 100;
 const REFRESH_RATE = 60;
 
 // ==============================
@@ -103,9 +103,7 @@ freqSlider.addEventListener("input", () => {
 
 freqSlider.addEventListener("change", resetMeasurement);
 
-// ==============================
 // Andersen–Müller frame-averaged brightness
-// ==============================
 
 function frameAveragedBrightness(n, f, R) {
   const t0 = n / R;
@@ -119,24 +117,46 @@ function frameAveragedBrightness(n, f, R) {
   return Math.min(1, Math.max(0, lum));
 }
 
-// ==============================
 // Animation loop
-// ==============================
+
+let prevFrameMs = null;
+let perfFrameCount = 0;
+const LOG_EVERY_N = 60; // once per second
+
 
 function animate() {
+  const nowMs = performance.now();
+
+  let frameDt = null;
+  if (prevFrameMs !== null) {
+    frameDt = nowMs - prevFrameMs;
+  }
+  prevFrameMs = nowMs;
   const t = (performance.now() - startTime) / 1000;
   const cycleIndex = Math.floor(t * frequency);
 
   const lum = frameAveragedBrightness(frameIndex, frequency, REFRESH_RATE);
   const v = Math.floor(lum * 255);
+  const drawStart = performance.now();
 
-    // Draw white background
+  // background
   ctx.fillStyle = "grey";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // checker draw
   const amp = Math.abs(lum - 0.5) * 2;
   ctx.globalAlpha = amp * CONTRAST * 2;
   ctx.drawImage(baseCanvas, 0, 0);
   ctx.globalAlpha = 1;
+
+  const drawEnd = performance.now();
+  if (perfFrameCount % LOG_EVERY_N === 0) {
+  console.log(
+    `Canvas draw CPU time = ${(drawEnd - drawStart).toFixed(3)} ms`
+  );
+}
+
+
 
   if (cycleIndex !== lastCycleIndex) {
     cycleCount++;
@@ -156,6 +176,7 @@ function animate() {
   }
 
   if (recording) cycleFrames.push(v);
+  perfFrameCount++;
 
   frameIndex++;
   requestAnimationFrame(animate);

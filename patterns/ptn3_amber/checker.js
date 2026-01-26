@@ -24,17 +24,16 @@ document.getElementById("back").addEventListener("click", () => {
   window.location.href = "../../index.html";
 });
 
-// ==============================
+
 // Parameters
-// ==============================
+
 
 const WARMUP_CYCLES = 10;
 const TARGET_CYCLES = 4;
 const REFRESH_RATE = 60;
 
-// ==============================
+
 // State
-// ==============================
 
 let cycleFrames = [];
 let cycleCount = 0;
@@ -44,9 +43,7 @@ let frameIndex = 0;
 let startTime = performance.now();
 let frequency = Number(freqSlider.value);
 
-// ==============================
 // Helpers
-// ==============================
 
 function resetMeasurement() {
   cycleFrames.length = 0;
@@ -90,9 +87,9 @@ function resize() {
 window.addEventListener("resize", resize);
 resize();
 
-// ==============================
+
 // Slider
-// ==============================
+
 
 freqVal.textContent = frequency.toFixed(1);
 
@@ -103,9 +100,9 @@ freqSlider.addEventListener("input", () => {
 
 freqSlider.addEventListener("change", resetMeasurement);
 
-// ==============================
+
 // Andersen–Müller frame-averaged brightness
-// ==============================
+
 
 function frameAveragedBrightness(n, f, R) {
   const t0 = n / R;
@@ -119,9 +116,7 @@ function frameAveragedBrightness(n, f, R) {
   return Math.min(1, Math.max(0, lum));
 }
 
-// ==============================
 // Animation loop
-// ==============================
 
 function animate() {
   const t = (performance.now() - startTime) / 1000;
